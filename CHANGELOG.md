@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.5.1](https://github.com/jegork/skillet/compare/v0.5.0...v0.5.1) (2026-12-11)
+
+
+### Bug Fixes
+
+* keep project skills out of the global README index ([#29](https://github.com/jegork/skillet/issues/29)) ([375dca5](https://github.com/jegork/skillet/commit/375dca5896ee7a08ca4f886383d21eee4426949e))
+* stop capture from reverting newer chezmoi source changes ([#31](https://github.com/jegork/skillet/issues/31)) ([d85cab3](https://github.com/jegork/skillet/commit/d85cab3ac4f22a5dd53f498f91c49b983e20e174))
+
 ## [0.5.0](https://github.com/jegork/skillet/compare/v0.4.0...v0.5.0) (2026-09-06)
 
 
