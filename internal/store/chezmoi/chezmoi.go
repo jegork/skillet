@@ -41,48 +41,13 @@ func (s *Store) Status(ctx context.Context) (store.Status, error) {
 	if err != nil {
 		return st, err
 	}
-	var managedRoots []string
-	for _, r := range s.Roots {
-		if managed[s.abs(r)] {
-			managedRoots = append(managedRoots, s.abs(r))
-		}
+	managedRoots := s.managedRoots(managed)
+	d, err := s.drift(ctx, managedRoots)
+	if err != nil {
+		return st, err
 	}
-	if len(managedRoots) > 0 {
-		out, err := s.run(ctx, append([]string{"status", "--path-style=relative"}, managedRoots...)...)
-		if err != nil {
-			return st, err
-		}
-		for _, line := range lines(out) {
-			if len(line) < 4 {
-				continue
-			}
-			var kind store.ChangeKind
-			switch line[1] {
-			case 'M':
-				kind = store.Modified
-			case 'A':
-				kind = store.Deleted
-			case 'D':
-				kind = store.Added
-			default:
-				continue
-			}
-			st.Uncaptured = append(st.Uncaptured, store.Change{Path: line[3:], Kind: kind})
-		}
-	}
-	if present := s.presentRoots(); len(present) > 0 {
-		out, err := s.run(ctx, append([]string{"unmanaged", "--path-style=relative"}, present...)...)
-		if err != nil {
-			return st, err
-		}
-		for _, p := range lines(out) {
-			if !s.excluded(p) {
-				st.Uncaptured = append(st.Uncaptured, store.Change{Path: p, Kind: store.Added})
-			}
-		}
-	}
-
-	st.Uncaptured = collapse(st.Uncaptured)
+	st.Uncaptured, st.Stale = d.uncaptured, d.stale
+	s.refresh(ctx, managedRoots, d.records)
 
 	src, err := s.sourcePaths(ctx, managedRoots)
 	if err != nil {
@@ -112,6 +77,17 @@ func (s *Store) Status(ctx context.Context) (store.Status, error) {
 }
 
 func (s *Store) Capture(ctx context.Context) error {
+	managed, err := s.managed(ctx)
+	if err != nil {
+		return err
+	}
+	d, err := s.drift(ctx, s.managedRoots(managed))
+	if err != nil {
+		return err
+	}
+	if len(d.stale) > 0 {
+		return &store.StaleError{Stale: d.stale}
+	}
 	for _, r := range s.Roots {
 		abs := s.abs(r)
 		info, err := os.Lstat(abs)
@@ -141,11 +117,17 @@ func (s *Store) Capture(ctx context.Context) error {
 			}
 		}
 	}
-	managed, err := s.managed(ctx)
+	managed, err = s.managed(ctx)
 	if err != nil {
 		return err
 	}
+	// add turns empty dirs into .keep files, so they are forgotten again
 	var gone []string
+	for _, p := range d.emptyDirs {
+		if managed[p] {
+			gone = append(gone, p)
+		}
+	}
 	for p := range managed {
 		if !s.underRoot(p) {
 			continue
@@ -221,6 +203,16 @@ func (s *Store) presentRoots() []string {
 	return out
 }
 
+func (s *Store) managedRoots(managed map[string]bool) []string {
+	var out []string
+	for _, r := range s.Roots {
+		if managed[s.abs(r)] {
+			out = append(out, s.abs(r))
+		}
+	}
+	return out
+}
+
 func (s *Store) underRoot(abs string) bool {
 	for _, r := range s.Roots {
 		root := s.abs(r)
@@ -231,11 +223,13 @@ func (s *Store) underRoot(abs string) bool {
 	return false
 }
 
-// excluded reports whether a $HOME-relative path is an excluded child of a root.
+// excluded reports whether a $HOME-relative path is an excluded child of a root
+// or lives below one.
 func (s *Store) excluded(rel string) bool {
 	for _, r := range s.Roots {
 		for _, ex := range r.Exclude {
-			if rel == filepath.Join(r.Rel, ex) {
+			child := filepath.Join(r.Rel, ex)
+			if rel == child || strings.HasPrefix(rel, child+"/") {
 				return true
 			}
 		}
@@ -263,13 +257,7 @@ func (s *Store) currentSourcePaths(ctx context.Context) ([]string, error) {
 	if err != nil {
 		return nil, err
 	}
-	var roots []string
-	for _, r := range s.Roots {
-		if managed[s.abs(r)] {
-			roots = append(roots, s.abs(r))
-		}
-	}
-	return s.sourcePaths(ctx, roots)
+	return s.sourcePaths(ctx, s.managedRoots(managed))
 }
 
 func (s *Store) sourcePaths(ctx context.Context, absRoots []string) ([]string, error) {
