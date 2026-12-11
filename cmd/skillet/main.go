@@ -409,6 +409,10 @@ func runStatus(home string, st store.Store) error {
 	for _, c := range status.Uncaptured {
 		fmt.Printf("  %s %s\n", c.Kind, c.Path)
 	}
+	if len(status.Stale) > 0 {
+		fmt.Printf("stale: %d (source is newer than $HOME, sync is blocked)\n", len(status.Stale))
+		fmt.Println(store.StaleReport(status.Stale))
+	}
 	fmt.Printf("uncommitted: %d\n", len(status.Uncommitted))
 	if len(status.Uncommitted) > 0 {
 		fmt.Println("  " + strings.Join(status.Uncommitted, "\n  "))

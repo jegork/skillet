@@ -4,8 +4,9 @@ Terminal UI for the agent skills in `~/.agents/skills` and inside your
 projects: what you have, which tool sees it, what is yours versus vendored,
 what drifted, and one key to sync it all into your dotfiles.
 
-Skills are edited in place. The store is captured from `$HOME`, never edited
-directly. Two backends: `chezmoi` (default) or `git`.
+Skills are edited in place and the store is captured from `$HOME`. Edits made
+directly in the chezmoi source are safe too: sync stops until they are applied
+to `$HOME`. Two backends: `chezmoi` (default) or `git`.
 
 ## Install
 
@@ -21,7 +22,7 @@ writes the changelog, and GoReleaser attaches darwin/linux binaries.
 
 skillet               # the TUI
 skillet doctor        # findings as text, exit 1 on errors
-skillet status        # store drift: uncaptured, uncommitted, ahead
+skillet status        # store drift: uncaptured, stale, uncommitted, ahead
 skillet readme        # regenerate the README index
 skillet install owner/repo [--skill NAME]
                       # install from skills.sh via pnpx skills
@@ -94,7 +95,8 @@ skillet config edit
 | `q` | quit |
 
 In the sync review: `enter` commits, `ctrl+p` toggles push, `esc` cancels and
-leaves the capture staged.
+leaves the capture staged. Discarding it in the source afterwards makes its
+paths stale (see Layout): `$HOME` then holds the only copy.
 
 `A` checks for updates itself, so there is no need to press `u` first. It
 updates global skills regardless of the current selection or list filter.
@@ -176,6 +178,21 @@ internal/registry   search skills.sh and install through pnpx skills
 The chezmoi store only ever adds children of a tracked root, never the root
 directory itself: on chezmoi 2.72 re-adding a directory drops its `exact_`
 attribute.
+
+Capture compares `$HOME` and the source with the state chezmoi recorded when
+they last matched (written by `chezmoi apply` and `chezmoi add`). When both
+sides were made equal some other way, loading the status updates that record,
+and nothing else. A path the
+source edited, added, moved or removed since then is stale: capture stops
+before changing anything, and lists the stale paths with two sets of commands.
+One uses the source (`chezmoi apply`, or `rm` for a removed file that apply
+would leave behind) and replaces or deletes the `$HOME` copy. The other keeps
+`$HOME` (`chezmoi add`, `chezmoi forget` for a path `$HOME` lacks, `chezmoi
+chattr` for a dir's mode) and may replace or delete the source version, which
+is only recoverable if committed. When `$HOME`
+changed the same path it is a conflict. A discarded capture looks the same as
+a newer source, so check which side you want before running either set.
+`skillet status` and the status bar show both. Empty dirs are never captured.
 
 The git store's git dir may live inside `$HOME` (the default is
 `~/.agents/.skillet-store.git`): it sits outside the tracked roots, and every

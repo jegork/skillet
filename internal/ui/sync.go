@@ -15,6 +15,7 @@ type syncStep int
 
 const (
 	syncCapturing syncStep = iota
+	syncBlocked
 	syncReview
 	syncCommitting
 	syncPushing

@@ -4,6 +4,7 @@ package ui
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -1108,6 +1109,13 @@ func (m Model) startSync() (tea.Model, tea.Cmd) {
 func (m Model) updateSync(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
 	case capturedMsg:
+		var stale *store.StaleError
+		if errors.As(msg.err, &stale) {
+			m.sync.step = syncBlocked
+			m.sync.diff.SetContent(lipgloss.NewStyle().Width(m.width).Render(stale.Error()))
+			m.sync.diff.GotoTop()
+			return m, nil
+		}
 		if msg.err != nil {
 			return m.endSync("capture failed: " + msg.err.Error())
 		}
@@ -1137,11 +1145,19 @@ func (m Model) updateSync(msg tea.Msg) (tea.Model, tea.Cmd) {
 			if key.Matches(msg, m.keys.Quit) && msg.String() == "ctrl+c" {
 				return m, tea.Quit
 			}
-			return m, nil
+			if m.sync.step != syncBlocked {
+				return m, nil
+			}
+			if key.Matches(msg, m.keys.Back) {
+				return m.endSync("sync blocked, nothing captured")
+			}
+			var cmd tea.Cmd
+			m.sync.diff, cmd = m.sync.diff.Update(msg)
+			return m, cmd
 		}
 		switch {
 		case key.Matches(msg, m.keys.Back):
-			return m.endSync("sync cancelled, captured changes stay staged")
+			return m.endSync("cancelled: capture stays staged, discarding it in the source makes its paths stale")
 		case key.Matches(msg, m.keys.TogglePush):
 			m.sync.push = !m.sync.push
 			return m, nil
@@ -1211,6 +1227,8 @@ func (m Model) renderSync() string {
 	switch m.sync.step {
 	case syncCapturing:
 		head = "capturing changes into the store…"
+	case syncBlocked:
+		return lipgloss.JoinVertical(lipgloss.Left, s.title.Render("sync blocked")+"  "+s.faint.Render("esc close · ↑↓ scroll"), m.sync.diff.View())
 	case syncReview:
 		push := s.faint.Render("push off")
 		if m.sync.push {
@@ -1267,6 +1285,9 @@ func (m Model) statusBar() string {
 		cap := s.ok.Render("clean")
 		if !st.Clean() {
 			cap = s.warn.Render(fmt.Sprintf("%d uncaptured · %d uncommitted", len(st.Uncaptured), len(st.Uncommitted)))
+			if n := len(st.Stale); n > 0 {
+				cap = s.err.Render(fmt.Sprintf("%d stale, press s", n)) + " · " + cap
+			}
 		}
 		ahead := ""
 		if st.Ahead > 0 {
