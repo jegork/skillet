@@ -22,7 +22,10 @@ writes the changelog, and GoReleaser attaches darwin/linux binaries.
 
 skillet               # the TUI
 skillet doctor        # findings as text, exit 1 on errors
-skillet status        # store drift: uncaptured, stale, uncommitted, ahead
+skillet status        # store drift: uncaptured, stale, uncommitted, ahead (--json)
+skillet sync [-m MESSAGE] [--push]
+                      # capture and commit without the review; stops when the
+                      # store is newer than $HOME
 skillet readme        # regenerate the README index
 skillet install owner/repo [--skill NAME]
                       # install from skills.sh via pnpx skills

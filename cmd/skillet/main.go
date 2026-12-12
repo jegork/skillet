@@ -54,7 +54,7 @@ func main() {
 	})
 	showVersion := fs.Bool("version", false, "print version")
 	fs.Usage = func() {
-		fmt.Fprintln(os.Stderr, "usage: skillet [--home DIR] [--store chezmoi|git] [config|doctor|status|readme|install|outdated|remove|explore|store init]")
+		fmt.Fprintln(os.Stderr, "usage: skillet [--home DIR] [--store chezmoi|git] [config|doctor|status|sync|readme|install|outdated|remove|explore|store init]")
 		fs.PrintDefaults()
 	}
 	_ = fs.Parse(os.Args[1:])
@@ -94,7 +94,9 @@ func dispatch(home, storeName string, cfg config.Config, args []string) (handled
 	case "doctor":
 		err = runDoctor(home)
 	case "status":
-		err = runStatus(home, newStore(storeName, home, cfg.GitStore.Dir))
+		err = runStatus(newStore(storeName, home, cfg.GitStore.Dir), rest)
+	case "sync":
+		err = runSync(newStore(storeName, home, cfg.GitStore.Dir), rest)
 	case "readme":
 		err = runReadme(home)
 	case "outdated":
@@ -393,12 +395,24 @@ func runReadme(home string) error {
 	return nil
 }
 
-func runStatus(home string, st store.Store) error {
+func runStatus(st store.Store, args []string) error {
+	asJSON := len(args) == 1 && args[0] == "--json"
+	if len(args) > 0 && !asJSON {
+		return fmt.Errorf("usage: skillet status [--json]")
+	}
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
 	status, err := st.Status(ctx)
 	if err != nil {
 		return err
+	}
+	if asJSON {
+		b, err := statusToJSON(status)
+		if err != nil {
+			return err
+		}
+		fmt.Println(string(b))
+		return nil
 	}
 	ahead := "no upstream"
 	if status.Ahead >= 0 {
