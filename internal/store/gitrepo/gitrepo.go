@@ -151,7 +151,8 @@ func (s *Store) Commit(ctx context.Context, message string) error {
 }
 
 func (s *Store) Push(ctx context.Context) error {
-	_, err := s.run(ctx, "push")
+	// a fresh store has no upstream until its first push
+	_, err := s.run(ctx, "-c", "push.autoSetupRemote=true", "push")
 	return err
 }
 
@@ -211,7 +212,8 @@ func (s *Store) diffTarget(ctx context.Context) (string, error) {
 	if _, err := s.run(ctx, "rev-parse", "--verify", "HEAD"); err == nil {
 		return "HEAD", nil
 	}
-	return s.run(ctx, "mktree")
+	tree, err := s.run(ctx, "mktree")
+	return strings.TrimSpace(tree), err
 }
 
 // deletedDir bubbles a deleted path up to its highest missing ancestor, so

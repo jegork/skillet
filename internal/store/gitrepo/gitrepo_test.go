@@ -266,3 +266,50 @@ func TestBrokenBinaryReturnsError(t *testing.T) {
 		t.Fatal("expected error from broken git binary")
 	}
 }
+
+func TestFirstSyncOfFreshStore(t *testing.T) {
+	for name, withRemote := range map[string]bool{"with a remote": true, "without a remote": false} {
+		t.Run(name, func(t *testing.T) {
+			f := &fixture{t: t, home: t.TempDir()}
+			f.dir = filepath.Join(f.home, ".agents", ".skillet-store.git")
+			f.store = &gitrepo.Store{Bin: "git", Home: f.home, Dir: f.dir, Roots: roots, Env: gitEnv()}
+			remote := ""
+			if withRemote {
+				remote = t.TempDir()
+				f.gitIn(remote, "init", "--bare", "-b", "main", ".")
+			}
+			if err := gitrepo.Init(f.home, f.dir, remote); err != nil {
+				t.Fatal(err)
+			}
+			f.homeFile(".agents/skills/a/SKILL.md", "---\nname: a\ndescription: A\n---\n")
+			f.capture()
+			ctx := context.Background()
+			diff, err := f.store.Diff(ctx)
+			if err != nil {
+				t.Fatalf("diff before the first commit: %v", err)
+			}
+			if !strings.Contains(diff, "+name: a") {
+				t.Errorf("diff misses the new skill:\n%s", diff)
+			}
+			if err := f.store.Commit(ctx, "first"); err != nil {
+				t.Fatal(err)
+			}
+			err = f.store.Push(ctx)
+			if !withRemote {
+				if err == nil {
+					t.Error("push without a remote succeeded")
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("first push: %v", err)
+			}
+			if st := f.status(); st.Ahead != 0 || !st.Clean() {
+				t.Errorf("after the first push: %+v", st)
+			}
+			if got, want := f.gitIn(remote, "rev-parse", "main"), f.git("rev-parse", "HEAD"); got != want {
+				t.Errorf("remote main = %s, want %s", got, want)
+			}
+		})
+	}
+}
