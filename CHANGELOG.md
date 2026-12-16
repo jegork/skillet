@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.6.1](https://github.com/jegork/skillet/compare/v0.6.0...v0.6.1) (2026-12-16)
+
+
+### Bug Fixes
+
+* **store:** make the first sync and push of a fresh git store work ([25dba96](https://github.com/jegork/skillet/commit/25dba9622e2acc859258b2a69a567cd42097c007))
+
 ## [0.6.0](https://github.com/jegork/skillet/compare/v0.5.0...v0.6.0) (2026-12-13)
 
 
